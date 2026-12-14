@@ -230,6 +230,26 @@
 .nt-senden { appearance:none; border:0; border-radius: 10px; padding: 10px 14px; font: inherit; font-weight: 600; background:#fff; color: var(--msv-navy); cursor:pointer; }
 .nt-hinweis, .nt-fehler { margin:0; font-size: 11.5px; color: var(--color-fg-muted); } .nt-fehler { color: var(--color-bad); }
 @media (max-width: 1200px) { .g-layout { grid-template-columns: 1fr; } .g-notizen { position: static; max-height: none; } .nt-liste { max-height: 360px; } }
+
+.lf-leiste { margin-bottom: var(--cds-gap-lg); }
+.lf-zeile { display:flex; flex-wrap:wrap; align-items:center; gap: 8px 14px; }
+.lf-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-weight:600; text-transform:uppercase; letter-spacing:.08em; }
+.lf-knoepfe { margin-bottom:0; }
+.lf-info { margin:0; }
+.lf-chips { display:flex; flex-wrap:wrap; gap:8px; margin-top: 12px; }
+.lf-chip { appearance:none; font:inherit; color:#fff; cursor:pointer; display:flex; flex-direction:column; align-items:flex-start; min-width:110px; padding:6px 10px; border-radius:10px;
+  background: rgba(255,255,255,.05); border:1px solid var(--color-border-line); border-top-width:4px; opacity:.55; text-align:left; }
+.lf-chip[aria-pressed="true"] { opacity:1; background: rgba(127,184,238,.18); border-color: rgba(255,255,255,.55); }
+.lf-chip b { font-size:16px; } .lf-chip span { font-size:12.5px; max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .lf-chip small { font-size:11px; color: var(--color-fg-muted); }
+.lf-chip.g-S { border-top-color: var(--color-ok); } .lf-chip.g-U { border-top-color: var(--color-warn); } .lf-chip.g-N { border-top-color: var(--color-bad); }
+.lf-h3 { margin: 0 0 6px; font-size: var(--cds-font-size-body); font-weight:600; }
+.lf-h3.a-gut { color: var(--color-ok); } .lf-h3.a-schlecht { color: var(--color-bad); }
+.lf-abstand { margin-top: var(--cds-gap-lg); }
+.lf-pfeil { font-weight:700; white-space:nowrap; } .lf-normal { color: var(--color-fg-muted); font-weight:500; } .lf-gut { color: var(--color-ok); } .lf-schlecht { color: var(--color-bad); }
+.lf-platz { white-space:nowrap; color: var(--color-fg-muted); }
+.lf-verlauf-kopf { display:flex; flex-wrap:wrap; align-items:center; gap: 8px 16px; margin-bottom: 8px; }
+.lf-verlauf-kopf .msv-legend { margin:0; }
+.lf-satz { margin-top: 6px; }
 </style>
 
 <div class="msv">
@@ -407,7 +427,14 @@
     </div>
   </section>
   <section id="analyse" data-panel="analyse" hidden>
+    <div class="lf-leiste" data-draw="aZeit"></div>
     <div class="msv-cards" data-draw="aKpi"></div>
+    <div class="msv-panel">
+      <h2>Trend</h2>
+      <div data-draw="aTrend"></div>
+      <h3 class="lf-h3 lf-abstand">Verlauf über die Saison</h3>
+      <div class="msv-chart" data-draw="aVerlauf"></div>
+    </div>
     <div class="r-zwei">
       <div class="msv-panel">
         <h2>Profil im Ligavergleich</h2>
@@ -460,6 +487,7 @@
       <select class="dash-select msv-select" id="g-wahl" data-draw="gWahl" aria-label="Gegner wählen"></select>
       <span class="msv-note g-naechst" data-draw="gNaechstText"></span>
     </div>
+    <div class="lf-leiste" data-draw="gZeit"></div>
     <div class="g-layout">
     <div class="g-haupt">
     <div class="msv-cards" data-draw="gKpi"></div>
@@ -467,6 +495,12 @@
       <h2>Aufstellungen der letzten 3 Spiele</h2>
       <p class="msv-note">Durchschnittsposition der Feldspieler der Startelf im eigenen Ballbesitz, vergrößerter Ausschnitt (Abstände maßstabsgetreu), Spielrichtung nach oben. Darüber die Grundordnung gegen den Ball mit Anteil der Spielzeit. Quelle: SkillCorner.</p>
       <div data-draw="gAufstellung"></div>
+    </div>
+    <div class="msv-panel">
+      <h2>Trend des Gegners</h2>
+      <div data-draw="gTrend"></div>
+      <h3 class="lf-h3 lf-abstand">Verlauf über die Saison</h3>
+      <div class="msv-chart" data-draw="gVerlauf"></div>
     </div>
     <div class="r-zwei">
       <div class="msv-panel">
@@ -2156,17 +2190,19 @@ window.LK = [
 ];
 window.LK_STIL = ['a3', 'a4', 'a5', 'k6', 'k7', 'k8', 'k9', 'u2', 'd7', 'd8'];
 
-dash.calc('liga_teams', {
+window.LK_CALC_TEAMS = {
   title: 'Liga: Summen je Team',
   description: 'Je Team: Spiele, eigene Zähler, Zähler der Gegner, Physis, Tore und Gegentore.',
   inputs: ['liga'],
   fn: (S) => {
+    if (window.lfVorbereiten) window.lfVorbereiten(S);
     const T = {};
     (S || []).forEach((sp) => {
       const keys = Object.keys(sp.teams || {});
       if (keys.length !== 2) return;
       keys.forEach((k, i) => {
         const a = sp.teams[k], b = sp.teams[keys[1 - i]], id = String(a.team_id);
+        if (window.lfErlaubt && !window.lfErlaubt(id, sp.datum)) return;
         const t = T[id] || (T[id] = { id: id, name: a.name || k, kurz: k, spiele: [], Z: {}, G: {}, P: {}, nP: 0, tore: [], gegentore: [] });
         if (a.name && a.name !== k) t.name = a.name;
         t.spiele.push({ match_id: sp.match_id, datum: sp.datum, gegner: b.name || keys[1 - i], gegner_id: String(b.team_id),
@@ -2180,9 +2216,10 @@ dash.calc('liga_teams', {
     });
     return Object.values(T).filter((t) => t.spiele.length >= 2).sort((a, b) => a.name.localeCompare(b.name));
   }
-});
+};
+dash.calc('liga_teams', window.LK_CALC_TEAMS);
 
-dash.calc('liga_werte', {
+window.LK_CALC_WERTE = {
   title: 'Liga: Kennzahlen und Ränge',
   description: 'Je Kennzahl der Wert jedes Teams, Rang (1 = bester Wert) und Ligaschnitt.',
   inputs: ['liga_teams'],
@@ -2205,7 +2242,8 @@ dash.calc('liga_werte', {
     });
     return [out];
   }
-});
+};
+dash.calc('liga_werte', window.LK_CALC_WERTE);
 
 window.lkWert = (m, v) => {
   if (v == null) return '—';
@@ -2777,7 +2815,7 @@ window.rScorer = (el, teamId) => {
   el.replaceChildren();
   const L = dash.data('liga'); if (L.status !== 'ok' || !L.data) return;
   const S = {};
-  L.data.forEach((sp) => (sp.aktionen || []).filter((a) => String(a.team_id) === String(teamId)).forEach((a) => {
+  L.data.filter((sp) => !window.lfErlaubt || window.lfErlaubt(teamId, sp.datum)).forEach((sp) => (sp.aktionen || []).filter((a) => String(a.team_id) === String(teamId)).forEach((a) => {
     const x = S[a.name] || (S[a.name] = { name: a.name, pos: {}, tore: 0, assists: 0, pre: 0, schuesse: 0, vorlagen: 0, strafraum: 0, tiefe: 0 });
     x.tore += a.tore || 0; x.assists += a.assists || 0; x.pre += a.pre_assists || 0; x.schuesse += a.schuesse || 0;
     x.vorlagen += a.schussvorlagen || 0; x.strafraum += a.paesse_strafraum || 0; x.tiefe += a.tiefenlaeufe_angespielt || 0;
@@ -3080,7 +3118,7 @@ window.ligaAlle = (t) => {
   return E.filter((e) => e.heim_id === id || e.gast_id === id).map((e) => {
     const h = e.heim_id === id;
     return { match_id: e.id, datum: e.datum, gegner: h ? e.gast : e.heim, gegner_id: h ? e.gast_id : e.heim_id, tore: h ? e.th : e.tg, gegentore: h ? e.tg : e.th };
-  });
+  }).filter((x) => !window.lfErlaubt || window.lfErlaubt(id, x.datum));
 };
 dash.draw('ligaStand', (el) => {
   const d = dash.data('liga_tabelle');
@@ -3262,4 +3300,256 @@ dash.draw('gNotizen', (el) => {
   liste.scrollTop = liste.scrollHeight;
 });
 if (window.gDraws && !window.gDraws.includes('gNotizen')) window.gDraws.push('gNotizen');
+</script>
+<script>
+// ===== Zeitraum-Filter (Saison / letzte 10 / 5 / 3 / ausgewählte Spiele) und Trend =====
+// Prinzip: Nur das betrachtete Team (MSV bzw. gewählter Gegner) wird auf den Zeitraum gefiltert.
+// Alle anderen Teams bleiben mit ihrer ganzen Saison in der Wertung -> Platz = "mit diesem Wert wären wir Platz X".
+// Trend: Zeitraum gegen die übrigen Spiele derselben Saison (ohne Überschneidung).
+window.LF = { modus: 'alle', n: 0, auswahl: new Set(), rest: false };
+window.LF_LETZTE = {};
+window.LF_FOKUS = new Set([window.MSV_ID]);
+window.lfTag = (d) => String(d || '').slice(0, 10);
+window.lfGegnerId = () => {
+  if (window.gId) return String(window.gId);
+  const n = window.gNaechster ? window.gNaechster() : null;
+  return n ? String(String(n.heim_id) === window.MSV_ID ? n.gast_id : n.heim_id) : null;
+};
+window.lfVorbereiten = (S) => {
+  const T = {};
+  const E = window.ligaErg ? window.ligaErg() : null;
+  if (E) E.forEach((e) => [e.heim_id, e.gast_id].forEach((id) => { (T[String(id)] = T[String(id)] || new Set()).add(window.lfTag(e.datum)); }));
+  (S || []).forEach((sp) => Object.values(sp.teams || {}).forEach((t) => { (T[String(t.team_id)] = T[String(t.team_id)] || new Set()).add(window.lfTag(sp.datum)); }));
+  window.LF_LETZTE = {};
+  Object.entries(T).forEach(([id, s]) => { window.LF_LETZTE[id] = [...s].sort().reverse(); });
+  window.LF_FOKUS = new Set([window.MSV_ID, window.lfGegnerId()].filter(Boolean));
+};
+// Liegt ein Spiel im Zeitraum L? (ohne Rücksicht auf Fokus/Rest)
+window.lfImZeitraum = (L, tid, tag) => {
+  if (L.modus === 'n') return (window.LF_LETZTE[String(tid)] || []).slice(0, L.n).includes(tag);
+  if (L.modus === 'auswahl') return String(tid) !== window.MSV_ID ? true : L.auswahl.has(tag);
+  return true;
+};
+window.lfErlaubtMit = (L, tid, datum) => {
+  if (L.modus === 'alle') return true;
+  const id = String(tid);
+  if (!window.LF_FOKUS.has(id)) return true;                    // andere Teams: ganze Saison
+  if (L.modus === 'auswahl' && id !== window.MSV_ID) return true; // Spielauswahl gilt nur für den MSV
+  const drin = window.lfImZeitraum(L, id, window.lfTag(datum));
+  return L.rest ? !drin : drin;
+};
+window.lfErlaubt = (tid, datum) => window.lfErlaubtMit(window.LF, tid, datum);
+window.lfText = (L) => {
+  L = L || window.LF;
+  if (L.modus === 'alle') return 'ganze Saison';
+  if (L.modus === 'n') return 'letzte ' + L.n + ' Spiele';
+  return L.auswahl.size + ' ausgewählte Spiele';
+};
+// Kennzahlen für einen beliebigen Zeitraum rechnen, ohne den angezeigten Filter zu ändern
+window.LF_CACHE = {};
+window.lfWerte = (modus) => {
+  const L = { modus: modus.modus, n: modus.n || 0, auswahl: modus.auswahl || new Set(), rest: !!modus.rest };
+  const key = JSON.stringify([L.modus, L.n, [...L.auswahl].sort(), L.rest, window.lfGegnerId()]);
+  if (window.LF_CACHE[key]) return window.LF_CACHE[key];
+  const alt = window.LF; window.LF = L;
+  try {
+    const D = dash.data('liga'); const T = window.LK_CALC_TEAMS.fn(D.data || []);
+    window.LF_CACHE[key] = { T, W: window.LK_CALC_WERTE.fn(T)[0] };
+  } finally { window.LF = alt; }
+  return window.LF_CACHE[key];
+};
+window.lfWertIn = (W, id, teamId) => {
+  const d = W && W[id]; if (!d) return null;
+  const me = d.werte.find((w) => w.id === String(teamId)); if (!me) return null;
+  return { v: me.v, rang: d.rang[String(teamId)], n: d.n, schnitt: d.schnitt };
+};
+window.lfNeuRechnen = () => {
+  dash.calc('liga_teams', window.LK_CALC_TEAMS);
+  dash.calc('liga_werte', window.LK_CALC_WERTE);
+  if (window.__msvRunAll) window.__msvRunAll();
+};
+window.lfSetzen = (neu) => { window.LF = Object.assign({ modus: 'alle', n: 0, auswahl: window.LF.auswahl, rest: false }, neu); window.lfNeuRechnen(); };
+// Gegnerwechsel: bei aktivem Zeitraum den neuen Gegner filtern
+document.addEventListener('change', (ev) => { if (ev.target && ev.target.id === 'g-wahl' && window.LF.modus !== 'alle') setTimeout(window.lfNeuRechnen, 0); });
+
+// Alle Spiele eines Teams der Saison (ungefiltert), älteste zuerst
+window.lfSpiele = (teamId) => {
+  const id = String(teamId), E = window.ligaErg ? window.ligaErg() : null;
+  if (E) return E.filter((e) => String(e.heim_id) === id || String(e.gast_id) === id).map((e) => {
+    const h = String(e.heim_id) === id;
+    return { tag: window.lfTag(e.datum), gegner: h ? e.gast : e.heim, tore: h ? e.th : e.tg, gegentore: h ? e.tg : e.th, ort: h ? 'H' : 'A' };
+  }).sort((a, b) => (a.tag < b.tag ? -1 : 1));
+  const L = dash.data('liga'); if (L.status !== 'ok') return [];
+  return (L.data || []).filter((sp) => Object.values(sp.teams).some((t) => String(t.team_id) === id)).map((sp) => {
+    const ks = Object.keys(sp.teams), a = ks.find((k) => String(sp.teams[k].team_id) === id), b = ks.find((k) => k !== a);
+    return { tag: window.lfTag(sp.datum), gegner: sp.teams[b].name || b, tore: (sp.teams[a].tore || []).length, gegentore: (sp.teams[b].tore || []).length, ort: '' };
+  }).sort((a, b) => (a.tag < b.tag ? -1 : 1));
+};
+window.lfMsvSpiele = () => window.lfSpiele(window.MSV_ID);
+// Vergleichszeitraum für den Trend: gewählter Filter, bei "Saison" automatisch die letzten 5 Spiele
+window.lfVergleich = () => {
+  const L = window.LF;
+  return L.modus === 'alle' ? { modus: 'n', n: 5, auswahl: new Set(), text: 'letzte 5 Spiele' } : { modus: L.modus, n: L.n, auswahl: L.auswahl, text: window.lfText(L) };
+};
+
+// ---- Filterleiste ----
+window.lfLeiste = (el, mitAuswahl) => {
+  el.replaceChildren();
+  const E = window.imEl, L = window.LF;
+  const teamId = mitAuswahl ? window.MSV_ID : window.lfGegnerId();
+  const zeile = E('div', 'lf-zeile');
+  zeile.appendChild(E('span', 'lf-label', 'Zeitraum'));
+  const gruppe = E('div', 'msv-subtabs lf-knoepfe'); gruppe.setAttribute('role', 'group');
+  const opts = [['alle', 0, 'Saison'], ['n', 10, 'Letzte 10'], ['n', 5, 'Letzte 5'], ['n', 3, 'Letzte 3']];
+  if (mitAuswahl) opts.push(['auswahl', 0, 'Spiele wählen']);
+  opts.forEach(([m, n, t]) => {
+    const b = E('button', 'msv-subtab', t); b.type = 'button';
+    b.setAttribute('aria-selected', L.modus === m && (m !== 'n' || L.n === n) ? 'true' : 'false');
+    b.onclick = () => {
+      if (m === 'auswahl' && !L.auswahl.size) window.lfMsvSpiele().slice(-5).forEach((s) => L.auswahl.add(s.tag));
+      window.lfSetzen({ modus: m, n });
+    };
+    gruppe.appendChild(b);
+  });
+  zeile.appendChild(gruppe);
+  const S = teamId ? window.lfSpiele(teamId) : [];
+  const drin = S.filter((s) => window.lfErlaubt(teamId, s.tag));
+  const info = E('span', 'msv-note lf-info');
+  if (!mitAuswahl && L.modus === 'auswahl') info.textContent = 'Spielauswahl gilt nur für den MSV – Gegner: ganze Saison';
+  else if (L.modus === 'alle') info.textContent = S.length + ' Spiele · Liga-Vergleich mit den Saisonwerten aller Teams';
+  else info.textContent = drin.length
+    ? drin.length + ' Spiele (' + window.msvDatum(drin[0].tag).slice(0, 6) + '–' + window.msvDatum(drin[drin.length - 1].tag).slice(0, 6) + ') · Trend gegen die ' + (S.length - drin.length) + ' übrigen Spiele · Liga-Platz gegen die Saisonwerte der anderen Teams'
+    : 'keine Spiele gewählt';
+  zeile.appendChild(info);
+  el.appendChild(zeile);
+  if (mitAuswahl && L.modus === 'auswahl') {
+    const chips = E('div', 'lf-chips');
+    S.forEach((s) => {
+      const c = E('button', 'lf-chip'); c.type = 'button';
+      c.classList.add('g-' + (s.tore > s.gegentore ? 'S' : s.tore === s.gegentore ? 'U' : 'N'));
+      c.setAttribute('aria-pressed', L.auswahl.has(s.tag) ? 'true' : 'false');
+      c.append(E('b', null, s.tore + ':' + s.gegentore), E('span', null, s.gegner), E('small', null, window.msvDatum(s.tag).slice(0, 6) + (s.ort ? ' · ' + s.ort : '')));
+      c.onclick = () => { if (L.auswahl.has(s.tag)) L.auswahl.delete(s.tag); else L.auswahl.add(s.tag); window.lfSetzen({ modus: 'auswahl' }); };
+      chips.appendChild(c);
+    });
+    el.appendChild(chips);
+  }
+};
+
+// ---- Werte je Spiel (für Streuung und Verlauf) ----
+window.lfSpielWert = (m, sp, tid) => {
+  const ks = Object.keys(sp.teams || {}); const k = ks.find((x) => String(sp.teams[x].team_id) === String(tid)); if (!k) return null;
+  const a = sp.teams[k], b = sp.teams[ks.find((x) => x !== k)] || {};
+  if (m.typ === 'p') return a.physis && a.physis[m.z[0]] ? a.physis[m.z[0]] / (m.div || 1) : null;
+  const Z = (m.s === 'g' ? b.zaehler : a.zaehler) || {};
+  if (m.typ === 'q') return (Z[m.z[1]] || 0) >= 1 ? 100 * (Z[m.z[0]] || 0) / Z[m.z[1]] : null;
+  return Z[m.z[0]] || 0;
+};
+window.lfProSpiel = (m, teamId, V) => {
+  const D = dash.data('liga'); if (D.status !== 'ok') return [];
+  return (D.data || []).filter((s) => Object.values(s.teams || {}).some((t) => String(t.team_id) === String(teamId)))
+    .sort((a, b) => (a.datum < b.datum ? -1 : 1)).map((s) => {
+      const ks = Object.keys(s.teams), gk = ks.find((x) => String(s.teams[x].team_id) !== String(teamId));
+      return { tag: window.lfTag(s.datum), gegner: (s.teams[gk] || {}).name || gk, v: window.lfSpielWert(m, s, teamId), drin: window.lfImZeitraum(V, teamId, window.lfTag(s.datum)) };
+    });
+};
+
+// ---- Trend: Zeitraum gegen die übrigen Spiele ----
+window.lfTrendTabelle = (el, teamId) => {
+  el.replaceChildren();
+  const E = window.imEl, V = window.lfVergleich();
+  const saison = window.lfWerte({ modus: 'alle' }).W, jetzt = window.lfWerte(V).W, rest = window.lfWerte(Object.assign({}, V, { rest: true })).W;
+  const zeilen = window.LK.filter((m) => m.r !== 0).map((m) => {
+    const a = window.lfWertIn(rest, m.id, teamId), b = window.lfWertIn(jetzt, m.id, teamId), s = window.lfWertIn(saison, m.id, teamId);
+    if (!a || !b) return null;
+    const P = window.lfProSpiel(m, teamId, V).filter((p) => p.v != null);
+    const k = P.filter((p) => p.drin).length, r = P.length - k, sd = d3.deviation(P, (p) => p.v) || 0;
+    const se = k && r && sd ? sd * Math.sqrt(1 / k + 1 / r) : null;
+    const z = se ? (b.v - a.v) * m.r / se : 0;            // > 0 = Entwicklung gut für das Team
+    return { m, a, b, s, z, rel: a.v ? (b.v - a.v) / Math.abs(a.v) : 0, auff: Math.abs(z) >= 1.5 };
+  }).filter(Boolean);
+  const kopf = E('p', 'msv-note');
+  kopf.textContent = V.text.charAt(0).toUpperCase() + V.text.slice(1) + ' gegen die übrigen Saisonspiele. Farbig = auffällig (größer als die normale Schwankung von Spiel zu Spiel), grau = im normalen Rahmen. Liga-Platz: Wert im Zeitraum verglichen mit den Saisonwerten der anderen Teams.';
+  el.appendChild(kopf);
+  const box = E('div', 'a-zwei');
+  const liste = (titel, cls, L) => {
+    const p = E('div', 'a-box ' + cls); p.appendChild(E('h3', 'lf-h3 ' + cls, titel));
+    if (!L.length) { p.appendChild(E('p', 'msv-note', 'Keine Veränderung in diese Richtung.')); return p; }
+    const z = L.map((x) => {
+      const pfeil = E('span', 'lf-pfeil ' + (x.auff ? (x.z > 0 ? 'lf-gut' : 'lf-schlecht') : 'lf-normal'),
+        (x.b.v > x.a.v ? '▲ ' : '▼ ') + (x.rel >= 0 ? '+' : '−') + Math.abs(Math.round(x.rel * 100)) + ' %' + (x.auff ? ' ●' : ''));
+      pfeil.title = x.auff ? 'Auffällig: größer als die normale Schwankung' : 'Im Rahmen der normalen Schwankung';
+      const pl = E('span', 'lf-platz'); pl.textContent = (x.s ? x.s.rang + '. → ' : '') + x.b.rang + '.';
+      pl.title = 'Platz mit Saisonwert → Platz mit dem Wert im Zeitraum (gegen Saisonwerte der anderen Teams)';
+      return { zellen: [x.m.l, window.lkWert(x.m, x.a.v), window.lkWert(x.m, x.b.v), pfeil, pl] };
+    });
+    const d = E('div'); window.rTabelle(d, z, ['Kennzahl', 'übrige Spiele', 'Zeitraum', 'Trend', 'Liga-Platz']); p.appendChild(d); return p;
+  };
+  box.append(liste('Besser geworden', 'a-gut', zeilen.filter((x) => x.z > 0.5).sort((a, b) => b.z - a.z).slice(0, 5)),
+             liste('Schlechter geworden', 'a-schlecht', zeilen.filter((x) => x.z < -0.5).sort((a, b) => a.z - b.z).slice(0, 5)));
+  el.appendChild(box);
+};
+
+// ---- Verlauf einer Kennzahl über alle Spiele ----
+window.LF_VERLAUF = { analyse: 'k3', gegner: 'k3' };
+window.lfVerlauf = (el, teamId, schluessel, farbe) => {
+  el.replaceChildren();
+  const E = window.imEl; if (dash.data('liga').status !== 'ok') return;
+  const V = window.lfVergleich();
+  const kopf = E('div', 'lf-verlauf-kopf');
+  const sel = E('select', 'dash-select'); sel.setAttribute('aria-label', 'Kennzahl für den Verlauf');
+  window.LK_GRUPPEN.forEach(([g, gl]) => {
+    const og = document.createElement('optgroup'); og.label = gl;
+    window.LK.filter((m) => m.g === g).forEach((m) => og.appendChild(new Option(m.l, m.id)));
+    sel.appendChild(og);
+  });
+  sel.value = window.LF_VERLAUF[schluessel];
+  sel.onchange = () => { window.LF_VERLAUF[schluessel] = sel.value; window.lfVerlauf(el, teamId, schluessel, farbe); };
+  kopf.appendChild(sel);
+  const leg = E('div', 'msv-legend');
+  leg.innerHTML = '<span class="msv-key" style="background:' + farbe + '"></span>' + V.text + ' <span class="msv-key" style="background:' + farbe + ';opacity:.3"></span>übrige Spiele <span class="msv-key" style="background:#fff;height:3px"></span>Schnitt der letzten 3 <span class="msv-key" style="background:var(--color-warn);height:2px"></span>Liga Ø (Saison)';
+  kopf.appendChild(leg);
+  el.appendChild(kopf);
+  const m = window.lkM(window.LF_VERLAUF[schluessel]);
+  const pkt = window.lfProSpiel(m, teamId, V);
+  const gueltig = pkt.filter((p) => p.v != null);
+  if (!gueltig.length) { el.appendChild(E('p', 'msv-note', 'Keine Werte.')); return; }
+  pkt.forEach((p, i) => { const w = pkt.slice(Math.max(0, i - 2), i + 1).filter((x) => x.v != null); p.r3 = w.length ? d3.mean(w, (x) => x.v) : null; });
+  const liga = window.lfWertIn(window.lfWerte({ modus: 'alle' }).W, m.id, teamId);
+  const W = Math.max(320, el.clientWidth || 640), H = 240, mg = { t: 16, r: 12, b: 44, l: 40 };
+  const x = d3.scaleBand().domain(pkt.map((p, i) => i)).range([mg.l, W - mg.r]).padding(0.25);
+  const ymax = d3.max([...gueltig.map((p) => p.v), liga ? liga.schnitt : 0]) || 1;
+  const y = d3.scaleLinear().domain([0, ymax * 1.1]).nice().range([H - mg.b, mg.t]);
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Verlauf ' + m.l);
+  svg.append('g').attr('transform', `translate(${mg.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - mg.l - mg.r)))
+    .call((g) => { g.select('.domain').remove(); g.selectAll('line').style('stroke', 'var(--cds-chart-grid)'); });
+  const tip = window.msvTip(el);
+  pkt.forEach((p, i) => {
+    if (p.v == null) return;
+    svg.append('rect').attr('x', x(i)).attr('width', x.bandwidth()).attr('y', y(p.v)).attr('height', y(0) - y(p.v)).attr('rx', 2)
+      .style('fill', farbe).style('opacity', p.drin ? 1 : 0.3)
+      .on('pointermove', (ev) => tip.show(ev, [window.msvDatum(p.tag) + ' · ' + p.gegner, m.l + ': ' + window.lkWert(m, p.v), p.r3 != null ? 'Schnitt letzte 3: ' + window.lkWert(m, p.r3) : '']))
+      .on('pointerleave', () => tip.hide());
+  });
+  svg.append('g').attr('transform', `translate(0,${H - mg.b})`).call(d3.axisBottom(x).tickSize(0).tickFormat((i) => window.msvDatum(pkt[i].tag).slice(0, 6)))
+    .call((g) => { g.select('.domain').style('stroke', 'var(--cds-chart-axis)'); g.selectAll('text').attr('dy', '1.1em').style('font-size', '10.5px'); if (pkt.length > 12) g.selectAll('text').attr('transform', 'rotate(-35)').style('text-anchor', 'end'); });
+  if (liga) svg.append('line').attr('x1', mg.l).attr('x2', W - mg.r).attr('y1', y(liga.schnitt)).attr('y2', y(liga.schnitt)).style('stroke', 'var(--color-warn)').style('stroke-dasharray', '5 4');
+  const linie = d3.line().defined((p) => p.r3 != null).x((p, i) => x(i) + x.bandwidth() / 2).y((p) => y(p.r3)).curve(d3.curveMonotoneX);
+  svg.append('path').datum(pkt).attr('d', linie).style('fill', 'none').style('stroke', '#fff').style('stroke-width', 2.5);
+  const im = gueltig.filter((p) => p.drin), ue = gueltig.filter((p) => !p.drin);
+  const zr = im.length ? d3.mean(im, (p) => p.v) : null, ub = ue.length ? d3.mean(ue, (p) => p.v) : null;
+  const gut = m.r === 0 || zr == null || ub == null ? null : (zr - ub) * m.r > 0;
+  const satz = E('p', 'msv-note lf-satz');
+  satz.append('Übrige Spiele Ø ', E('b', null, ub != null ? window.lkWert(m, ub) : '—'), ' · ' + V.text + ' Ø ', E('b', gut == null ? null : gut ? 'lf-gut' : 'lf-schlecht', zr != null ? window.lkWert(m, zr) : '—'));
+  if (liga) satz.append(' · Liga Ø ' + window.lkWert(m, liga.schnitt));
+  el.appendChild(satz);
+};
+
+dash.draw('aZeit', (el) => window.lfLeiste(el, true));
+dash.draw('gZeit', (el) => window.lfLeiste(el, false));
+dash.draw('aTrend', (el) => window.lfTrendTabelle(el, window.MSV_ID));
+dash.draw('aVerlauf', (el) => window.lfVerlauf(el, window.MSV_ID, 'analyse', 'var(--msv-blau-chart)'));
+dash.draw('gTrend', (el) => { const id = window.lfGegnerId(); if (id) window.lfTrendTabelle(el, id); });
+dash.draw('gVerlauf', (el) => { const id = window.lfGegnerId(); if (id) window.lfVerlauf(el, id, 'gegner', window.G_FARBE); });
+if (window.gDraws) ['gZeit', 'gTrend', 'gVerlauf'].forEach((d) => { if (!window.gDraws.includes(d)) window.gDraws.push(d); });
 </script>
